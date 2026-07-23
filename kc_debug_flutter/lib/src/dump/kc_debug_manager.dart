@@ -1,0 +1,79 @@
+
+import 'dart:developer';
+import 'package:flutter/cupertino.dart';
+import 'package:kc_debug_flutter/kc_debug_flutter.dart';
+import 'kc_debug_tree.dart';
+
+class KCDebugManager {
+
+  static void registerInspectorMenuService() {
+    KcDebugMenuGlobalEventManager manager = KcDebugMenuGlobalEventManager.instance;
+
+    manager.onTapMenu = (Element startElement, String value) {
+      if (value == "dump") {
+        KcFlutterInspectorNode rootNode = KcFlutterInspectorNode.fromInspector(onlyShowTopPage: false);
+
+        KcFlutterInspectorNode? startNode = rootNode.getNode(startElement);
+
+        String? str = startNode?.dumpSubTree(showLocation: true, onlyShowTopPage: false);
+
+        debugger();
+      } else if (value == "dumpParentChain") {
+        KcFlutterInspectorNode rootNode = KcFlutterInspectorNode.fromInspector(onlyShowTopPage: false);
+
+        KcFlutterInspectorNode? startNode = rootNode.getNode(startElement);
+
+        String? str = startNode?.dumpParentChain();
+
+        debugger();
+      } else if (value == "dumpParentChain所有元素") {
+        KcFlutterInspectorNode rootNode = KcFlutterInspectorNode.fromInspector(onlyShowTopPage: false);
+
+        KcFlutterInspectorNode? startNode = rootNode.getNode(startElement);
+
+        String? str = startNode?.element?.zp_debugParentChain;
+
+        debugger();
+      }
+    };
+
+    /// 点击搜索
+    manager.onTapSearch = (Element startElement, String value1, String value2) {
+      if (value2 == "从下往上找") {
+        if (value1 == "color") {
+          KcWidgetInspectorManager.findColorWidget(startElement: startElement);
+        } else if (value1 == "image") {
+          KcWidgetInspectorManager.findImageWidget(startElement: startElement);
+        } else if (value1 == "gradient") {
+          KcWidgetInspectorManager.findGradientWidget(startElement: startElement);
+        } else if (value1 == "radius") {
+          KcWidgetInspectorManager.findBorderRadiusWidget(startElement: startElement);
+        } else if (value1 == "borderColor") {
+          KcWidgetInspectorManager.findBorderColorWidget(startElement: startElement);
+        }
+      } else if (value2 == "从上往下找") {
+        KcFlutterInspectorNode rootNode = KcFlutterInspectorNode.fromInspector(onlyShowTopPage: false);
+
+        KcFlutterInspectorNode? startNode = rootNode.getNode(startElement);
+
+        /// 把这个str copy到vscode去查看
+        String? treeStr;
+
+        if (value1 == "color") {
+          treeStr = startNode?.dumpSubTree(onlyShowTopPage: false, showLocation: true, colorWidgetPrefix: "😄->");
+        } else if (value1 == "image") {
+          treeStr = startNode?.dumpSubTree(onlyShowTopPage: false, showLocation: true, imgWidgetPrefix: "😄->");
+        } else if (value1 == "gradient") {
+          treeStr = startNode?.dumpSubTree(onlyShowTopPage: false, showLocation: true, gradientWidgetPrefix: "😄->");
+        } else if (value1 == "radius") {
+          treeStr = startNode?.dumpSubTree(onlyShowTopPage: false, showLocation: true, borderRadiusWidgetPrefix: "😄->");
+        } else if (value1 == "borderColor") {
+          treeStr = startNode?.dumpSubTree(onlyShowTopPage: false, showLocation: true, borderColorWidgetPrefix: "😄->");
+        }
+
+        debugger();
+      }
+    };
+  }
+
+}
