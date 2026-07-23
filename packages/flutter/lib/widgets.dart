@@ -183,3 +183,7 @@ export 'src/widgets/widget_inspector.dart';
 export 'src/widgets/widget_span.dart';
 export 'src/widgets/widget_state.dart';
 export 'src/widgets/will_pop_scope.dart';
+
+/// 导出自己debug工具
+export 'src/widgets/kc_debug/kc_debug_menu_global_event_manager.dart';
+export 'src/widgets/kc_debug/kc_debug_dump.dart';

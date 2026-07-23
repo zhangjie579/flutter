@@ -38,6 +38,9 @@ import 'icon_data.dart';
 import 'service_extensions.dart';
 import 'view.dart';
 
+import 'dart:io';
+import 'kc_debug/kc_search_widget_inspector.dart';
+
 /// Signature for the builder callback used by
 /// [WidgetInspector.exitWidgetSelectionButtonBuilder].
 typedef ExitWidgetSelectionButtonBuilder =
@@ -826,6 +829,9 @@ mixin WidgetInspectorService {
   final Map<String, InspectorReferenceData> _idToReferenceData = <String, InspectorReferenceData>{};
   final WeakMap<Object, String> _objectToId = WeakMap<Object, String>();
   int _nextId = 0;
+
+  /// 自定义功能
+  KcDebugFlutterInspectorModel kcInspectorModel = KcDebugFlutterInspectorModel();
 
   /// The pubRootDirectories that are currently configured for the widget inspector.
   List<String>? _pubRootDirectories;
@@ -2079,12 +2085,32 @@ mixin WidgetInspectorService {
     Map<String, Object>? Function(DiagnosticsNode, InspectorSerializationDelegate)?
     addAdditionalPropertiesCallback,
   }) {
-    return _getRootWidgetTreeImpl(
+    // return _getRootWidgetTreeImpl(
+    //   groupName: groupName,
+    //   isSummaryTree: true,
+    //   withPreviews: false,
+    //   addAdditionalPropertiesCallback: addAdditionalPropertiesCallback,
+    // );
+    Map<String, Object?>? map = _getRootWidgetTreeImpl(
       groupName: groupName,
       isSummaryTree: true,
       withPreviews: false,
       addAdditionalPropertiesCallback: addAdditionalPropertiesCallback,
     );
+
+
+    if (kcInspectorModel.focusValueId != null) {
+      return kc_focusWidget(map, kcInspectorModel.focusValueId!) ?? map;
+    }
+    // 只要有1个开关开了，就要去执行这个逻辑
+    else if (kcInspectorModel.enableOnlyHitTestTopPageWidget || kcInspectorModel.enableOnlyShowTopPageWidget) {
+      Map<String, Object?>? topPageMap = kc_filterTopPage_getRootWidgetSummaryTree(map);
+
+      return topPageMap ?? map;
+    } else {
+      return map;
+    }
+
   }
 
   Future<Map<String, Object?>> _getRootWidgetSummaryTreeWithPreviews(
@@ -2113,7 +2139,20 @@ mixin WidgetInspectorService {
       fullDetails: fullDetails,
     );
 
-    return Future<Map<String, dynamic>>.value(<String, dynamic>{'result': result});
+    // return Future<Map<String, dynamic>>.value(<String, dynamic>{'result': result});
+    Map<String, Object?>? map = result;
+
+    if (kcInspectorModel.focusValueId != null) {
+      map = kc_focusWidget(map, kcInspectorModel.focusValueId!) ?? map;
+    }
+    // 只要有1个开关开了，就要去执行这个逻辑
+    else if (kcInspectorModel.enableOnlyHitTestTopPageWidget || kcInspectorModel.enableOnlyShowTopPageWidget) {
+      Map<String, Object?>? topPageMap = kc_filterTopPage_getRootWidgetSummaryTree(map);
+
+      map = topPageMap ?? map;
+    }
+
+    return Future<Map<String, dynamic>>.value(<String, dynamic>{'result': map});
   }
 
   Map<String, Object?>? _getRootWidgetTreeImpl({
@@ -3017,7 +3056,9 @@ class _WidgetInspectorState extends State<WidgetInspector> with WidgetsBindingOb
     final RenderObject userRender = ignorePointer.child!;
     final List<RenderObject> selected = hitTest(position, userRender);
 
-    selection.candidates = selected;
+    // selection.candidates = selected;
+
+    selection.candidates = kc_filterTopPageSelected(selected);
   }
 
   void _handlePanDown(DragDownDetails event) {
@@ -3064,8 +3105,19 @@ class _WidgetInspectorState extends State<WidgetInspector> with WidgetsBindingOb
     }
   }
 
+
+  /// 是否显示debug菜单
+  bool _kc_isShowDebugMenu = false;
+
+  /// 获取当前选中的element
+  Element? _kc_getSelectElement() {
+    return selection.currentElement;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final double _kInspectButtonMargin = 10.0;
+
     // Be careful changing this build method. The _InspectorOverlayLayer
     // assumes the root RenderObject for the WidgetInspector will be
     // a RenderStack containing a _RenderInspectorOverlay as a child.
@@ -3090,6 +3142,31 @@ class _WidgetInspectorState extends State<WidgetInspector> with WidgetsBindingOb
             tapBehaviorButtonBuilder: widget.tapBehaviorButtonBuilder,
             exitWidgetSelectionButtonBuilder: widget.exitWidgetSelectionButtonBuilder!,
             moveExitWidgetSelectionButtonBuilder: widget.moveExitWidgetSelectionButtonBuilder,
+          ),
+
+        /// 功能菜单
+        if (isSelectMode && widget.exitWidgetSelectionButtonBuilder != null && _kc_isShowDebugMenu)
+          Positioned(
+            top: 60,
+            right: _kInspectButtonMargin,
+            left: _kInspectButtonMargin,
+            child: KcSearchWidget(selectElementBlock: _kc_getSelectElement),
+          ),
+
+        /// 是否显示功能菜单
+        if (isSelectMode && widget.exitWidgetSelectionButtonBuilder != null)
+          Positioned(
+            right: 15,
+            bottom: 15,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () {
+                setState(() {
+                  _kc_isShowDebugMenu = !_kc_isShowDebugMenu;
+                });
+              },
+              child: KcDebugText(text: _kc_isShowDebugMenu ? "隐藏菜单" : "显示菜单"),
+            ),
           ),
       ],
     );
@@ -4617,5 +4694,273 @@ class WeakMap<K, V> {
   void clear() {
     _objects = Expando<Object>();
     _primitives.clear();
+  }
+}
+
+
+
+
+
+// MARK: - 调试
+
+/// 获取location的信息
+String? kc_debugLocalCreationLocation(Object object) {
+  bool isLocal = false;
+  final _Location? location = _getCreationLocation(object);
+
+  if (location == null) {
+    return null;
+  }
+
+  isLocal = WidgetInspectorService.instance._isLocalCreationLocation(location.file);
+
+  if (!isLocal) {
+    return null;
+  }
+
+  // 创建文件对象
+  File file = File(location.file);
+
+  // 获取文件名（带扩展名）
+  String fileName = file.path.split(Platform.pathSeparator).last;
+
+  return " - [$fileName, ${location.line}, ${location.column}]";
+}
+
+/// 是否只显示
+const kc_enableOnlyShowTopPageWidget = bool.fromEnvironment('kc_only_show_top_page_widget', defaultValue: false);
+
+/// 是否只命中顶层页面的hitTest
+const kc_enableOnlyHitTestTopPageWidget = bool.fromEnvironment('kc_only_hittest_top_page_widget', defaultValue: false);
+
+/// 顶层页面的parent widget name
+const kc_topPageWidgetParentWidgetName = String.fromEnvironment('kc_top_page_widget_parent_widget_name', defaultValue: '');
+
+/// Flutter Inspector 增加一些数据
+class KcDebugFlutterInspectorModel {
+  /// 是否只显示top page widget
+  bool enableOnlyShowTopPageWidget = kc_enableOnlyShowTopPageWidget;
+
+  /// 是否只命中顶层页面的hitTest
+  bool enableOnlyHitTestTopPageWidget = kc_enableOnlyHitTestTopPageWidget;
+
+  /// 顶层页面的parent widget name
+  String topPageWidgetParentWidgetName = kc_topPageWidgetParentWidgetName;
+
+  /// 从rootWidgetSummaryTree -> 过滤顶层page. 并且要将 topPageValueId 、 topPageParentValueId 这2个值赋值
+  /// 因为默认情况下flutter inspector会显示所有打开的页面，a打开到了b，还会把a显示出来，并且a还可以选中，导致图层树太复杂,
+  Map<String, Object?>? Function(Map<String, Object?>)? filterTopPageRootWidgetSummaryTree;
+
+  /// 顶层页面的valueId
+  String? topPageValueId;
+
+  /// 顶层页的parentId
+  String? topPageParentValueId;
+
+  /// 聚焦的 valueId
+  String? focusValueId;
+
+  /// 从RootWidgetSummaryTree获取第一个 widget name匹配的值
+  Map<String, Object?>? firstWidgetFromRootWidgetSummaryTree(Map<String, Object?> rootWidgetSummaryTree, String widgetName) {
+    /*
+    {
+      "description" : "[root]",
+      "type" : "_ElementDiagnosticableTreeNode",
+      "style" : "dense",
+      "hasChildren" : true,
+      "allowWrap" : false,
+      "valueId" : "inspector-0",
+      "summaryTree" : true,
+      "locationId" : 0,
+      "creationLocation" : {
+        "file" : "file:///Users/zhangjie/Desktop/flutter/flutter_macos_arm64_3.22.2-stable/packages/flutter/lib/src/widgets/binding.dart",
+        "line" : 1221,
+        "column" : 24,
+        "name" : "RootWidget"
+      },
+      "children" : [ // 一样的结构
+      ]
+    }
+     */
+    if (widgetName.isEmpty) {
+      return rootWidgetSummaryTree;
+    }
+
+    String? name = rootWidgetSummaryTree["description"] as String?;
+
+    if (name == widgetName) {
+      return rootWidgetSummaryTree;
+    }
+
+    List<Map<String, Object?>> children = (rootWidgetSummaryTree["children"] as List<Map<String, Object?>>?) ?? [];
+
+    for (int i = 0; i < children.length; i++) {
+      Map<String, Object?> child = children[i];
+
+      Map<String, Object?>? result = firstWidgetFromRootWidgetSummaryTree(child, widgetName);
+
+      if (result != null) {
+        return result;
+      }
+    }
+
+    return null;
+  }
+
+  void focusElement(Element? element) {
+    if (element == null) {
+      focusValueId = null;
+
+      return;
+    }
+
+    String? valueId = WidgetInspectorService.instance._objectToId[element];
+
+    if (valueId != null) {
+      focusValueId = valueId;
+    }
+  }
+}
+
+extension KcDebugFlutterInspectorService on WidgetInspectorService {
+  /// 过滤顶层page - flutter inspector默认会把所有打开的页面都显示出来，a打开到了b，还会把a显示出来，并且a还可以选中，导致图层树太复杂, 并且选中也不好用
+  Map<String, Object?>? kc_filterTopPage_getRootWidgetSummaryTree(Map<String, Object?>? map) {
+    // 先清空数据
+    kcInspectorModel.topPageParentValueId = null;
+    kcInspectorModel.topPageValueId = null;
+
+    if (map == null) {
+      return map;
+    }
+
+    /// 外层自定义处理
+    if (kcInspectorModel.filterTopPageRootWidgetSummaryTree != null) {
+      return kcInspectorModel.filterTopPageRootWidgetSummaryTree!(map);
+    }
+
+    Map<String, Object?>? item = kcInspectorModel.firstWidgetFromRootWidgetSummaryTree(map, kcInspectorModel.topPageWidgetParentWidgetName);
+
+    if (item == null || item?["children"] == null) {
+      return map;
+    }
+
+    List<Map<String, Object?>>? children = item?["children"] as List<Map<String, Object?>>?;
+
+    if (children?.isNotEmpty == true) {
+      kcInspectorModel.topPageValueId = children?.last["valueId"] as String?;
+      kcInspectorModel.topPageParentValueId = item?["valueId"] as String?;
+
+      if (kcInspectorModel.enableOnlyShowTopPageWidget) {
+        return children?.last ?? map;
+      } else {
+        return map;
+      }
+    } else {
+      return map;
+    }
+  }
+
+  /// 聚焦
+  Map<String, Object?>? kc_focusWidget(Map<String, Object?>? map, String focusValueId) {
+    if (map == null) {
+      return null;
+    }
+
+    String? valueId = map["valueId"] as String?;
+    if (valueId == focusValueId) {
+      return map;
+    }
+
+    List<Map<String, Object?>> children = (map["children"] as List<Map<String, Object?>>?) ?? [];
+
+    for (int i = 0; i < children.length; i++) {
+      Map<String, Object?> child = children[i];
+
+      Map<String, Object?>? result = kc_focusWidget(child, focusValueId);
+
+      if (result != null) {
+        return result;
+      }
+    }
+
+    return null;
+  }
+
+  /// 获取顶层page的element
+  Element? kc_topPageElement() {
+    return kc_getElement(kcInspectorModel.topPageValueId);
+  }
+
+  /// 获取顶层page的parent element
+  Element? kc_topPageParentElement() {
+    return kc_getElement(kcInspectorModel.topPageParentValueId);
+  }
+
+  /// 根据valueId获取element
+  Element? kc_getElement(String? valueId) {
+    // 1、先拿到top page
+    // 2、拿到 [Element]
+    if (valueId == null) {
+      return null;
+    }
+
+    DiagnosticsNode? node = _idToDiagnosticsNode(valueId);
+
+    if (node == null) {
+      return null;
+    }
+
+    Element? element;
+
+    if (node.value is Element) {
+      element = node.value as Element;
+    } else if (node.value is RenderObject) {
+
+      RenderObject renderObject = node.value as RenderObject;
+      DebugCreator? debugCreator = renderObject.debugCreator as DebugCreator;
+
+      element = debugCreator.element;
+    }
+
+    return element;
+  }
+}
+
+extension KcDebugExtensionWidgetInspectorState on _WidgetInspectorState {
+  /// 过滤出顶层页面的
+  List<RenderObject> kc_filterTopPageSelected(List<RenderObject> selected) {
+    if (!WidgetInspectorService.instance.kcInspectorModel.enableOnlyHitTestTopPageWidget) {
+      return selected;
+    }
+
+    // 只选择顶层页面的
+    List<RenderObject> filterTopPageSelected = [];
+
+    Element? topPageElement = WidgetInspectorService.instance.kc_topPageElement();
+    Element? topPageParentElement = WidgetInspectorService.instance.kc_topPageParentElement();
+    // List<Element>? topPageElementChain = topPageElement?.debugGetDiagnosticChain();
+
+    if (topPageElement != null && topPageParentElement != null) {
+      for (RenderObject renderObject in selected) {
+        if (renderObject.debugCreator is DebugCreator) {
+          DebugCreator debugCreator = renderObject.debugCreator as DebugCreator;
+          Element element = debugCreator.element;
+
+          List<Element> elementChain = element.debugGetDiagnosticChain();
+
+          for (Element element in elementChain) {
+            if (element == topPageElement) {
+              filterTopPageSelected.add(renderObject);
+            } else if (element == topPageParentElement) { // 说明结束了, 找不到
+              break;
+            }
+          }
+        }
+      }
+
+      return filterTopPageSelected;
+    } else {
+      return selected;
+    }
   }
 }
