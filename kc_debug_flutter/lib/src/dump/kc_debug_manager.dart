@@ -9,6 +9,10 @@ class KCDebugManager {
   static void registerInspectorMenuService() {
     KcDebugMenuGlobalEventManager manager = KcDebugMenuGlobalEventManager.instance;
 
+    manager.menuItems1.addAll([
+      "size",
+    ]);
+
     manager.onTapMenu = (Element startElement, String value) {
       if (value == "dump") {
         KcFlutterInspectorNode rootNode = KcFlutterInspectorNode.fromInspector(onlyShowTopPage: false);
@@ -50,6 +54,10 @@ class KCDebugManager {
           KcWidgetInspectorManager.findBorderRadiusWidget(startElement: startElement);
         } else if (value1 == "borderColor") {
           KcWidgetInspectorManager.findBorderColorWidget(startElement: startElement);
+        } else if (value1 == "size") {
+          KcWidgetInspectorManager.findWidget(startElement: startElement, onlyTopPage: true, findWidgetBlock: (Element element, Widget widget) {
+            return KcDebugFindWidgetHelper.isSizeWidget(element: element, widget: widget);
+          });
         }
       } else if (value2 == "从上往下找") {
         KcFlutterInspectorNode rootNode = KcFlutterInspectorNode.fromInspector(onlyShowTopPage: false);
@@ -69,6 +77,8 @@ class KCDebugManager {
           treeStr = startNode?.dumpSubTree(onlyShowTopPage: false, showLocation: true, borderRadiusWidgetPrefix: "😄->");
         } else if (value1 == "borderColor") {
           treeStr = startNode?.dumpSubTree(onlyShowTopPage: false, showLocation: true, borderColorWidgetPrefix: "😄->");
+        } else if (value1 == "size") {
+          treeStr = startNode?.dumpSubTree(onlyShowTopPage: false, showLocation: true, sizeWidgetPrefix: "😄->");
         }
 
         debugger();

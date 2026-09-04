@@ -982,6 +982,23 @@ class KcDebugFindWidgetHelper {
     return false;
   }
 
+  /// 尺寸
+  static bool isSizeWidget({required Element element, required Widget widget}) {
+    if (widget is Container) {
+      if (widget.constraints != null) {
+        return true;
+      }
+    } else if (widget is ConstrainedBox) {
+      return true;
+    } else if (widget is LimitedBox) {
+      return true;
+    } else if (widget is SizedBox) {
+      return true;
+    }
+
+    return false;
+  }
+
   /// 递归遍历子树，判断是否找到widget
   /// currentElement: 当前node, 只遍历数组中它前面的
   static bool findWidgetForEachChildrens(

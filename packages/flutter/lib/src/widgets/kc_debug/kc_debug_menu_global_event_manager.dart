@@ -7,6 +7,12 @@ class KcDebugMenuGlobalEventManager {
     return _instance!;
   }
 
+  /// 菜单1
+  List<String> menuItems1 = [];
+
+  /// 菜单2
+  List<String> menuItems2 = [];
+
   /// 点击菜单
   void Function(Element startElement, String menuType)? onTapMenu;
 

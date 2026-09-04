@@ -202,7 +202,8 @@ class KcFlutterInspectorNode {
   /// borderRadiusWidgetPrefix: 边框圆角组件前缀
   /// gradientWidgetPrefix: 渐变组件前缀
   /// borderColorWidgetPrefix: 边框颜色组件前缀
-  String dumpSubTree({bool onlyShowTopPage = true, bool showLocation = false, String colorWidgetPrefix = "", String imgWidgetPrefix = "", String borderRadiusWidgetPrefix = "", String gradientWidgetPrefix = "", String borderColorWidgetPrefix = ""}) {
+  /// sizeWidgetPrefix: 尺寸组件前缀
+  String dumpSubTree({bool onlyShowTopPage = true, bool showLocation = false, String colorWidgetPrefix = "", String imgWidgetPrefix = "", String borderRadiusWidgetPrefix = "", String gradientWidgetPrefix = "", String borderColorWidgetPrefix = "", String sizeWidgetPrefix = ""}) {
     void foreach(KcFlutterInspectorNode node, StringBuffer buffer, int depth, { bool showLocation = false}) {
       if (depth > 0) {
         // buffer.write("|   " * depth);
@@ -215,6 +216,7 @@ class KcFlutterInspectorNode {
       bool isBorderRadius = false;
       bool isGradient = false;
       bool isBorderColor = false;
+      bool isSize = false;
 
       if (node.element != null) {
         isColor = KcDebugFindWidgetHelper.isColorWidget(element: node.element!, widget: node.element!.widget, previousElement: null);
@@ -226,6 +228,8 @@ class KcFlutterInspectorNode {
         isGradient = KcDebugFindWidgetHelper.hasGradientWidget(element: node.element!, widget: node.element!.widget, previousElement: null);
 
         isBorderColor = KcDebugFindWidgetHelper.isBorderColorWidget(element: node.element!, widget: node.element!.widget);
+
+        isSize = KcDebugFindWidgetHelper.isSizeWidget(element: node.element!, widget: node.element!.widget);
       }
 
       if (isColor) {
@@ -246,6 +250,10 @@ class KcFlutterInspectorNode {
 
       if (isBorderColor) {
         buffer.write(borderColorWidgetPrefix);
+      }
+
+      if (isSize) {
+        buffer.write(sizeWidgetPrefix);
       }
 
       String content = node.widget?.toString() ?? "";

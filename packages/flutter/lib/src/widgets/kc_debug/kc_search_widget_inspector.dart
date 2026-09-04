@@ -51,11 +51,11 @@ class _KcSearchWidgetState extends State<KcSearchWidget> {
           children: [
             const SizedBox(width: 5),
 
-            KcSelectMenuWidget(items: const ["dump", "dumpParentChain", "dumpParentChain所有元素"], initialItemValue: "dump", onSelected: (String value) {
+            KcSelectMenuWidget(items: const ["dump", "dumpParentChain", "dumpParentChain所有元素"] + KcDebugMenuGlobalEventManager.instance.menuItems2, initialItemValue: "dump", onSelected: (String value) {
               final Element? startElement = widget.selectElementBlock();
 
               WidgetInspectorService.instance.kcInspectorModel.focusElement(null);
-              
+
               if (startElement == null) {
                 debugPrint("未选中元素");
                 return;
@@ -124,7 +124,7 @@ class _KcSearchWidgetState extends State<KcSearchWidget> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(width: 5),
-        KcSelectMenuWidget(key: key1, items: const ["color", "image", "gradient", "radius", "borderColor"], initialItemValue: "color"),
+        KcSelectMenuWidget(key: key1, items: const ["color", "image", "gradient", "radius", "borderColor"] + KcDebugMenuGlobalEventManager.instance.menuItems1, initialItemValue: "color"),
         const SizedBox(width: 5),
         KcSelectMenuWidget(key: key2, items: const ["从下往上找", "从上往下找"], initialItemValue: "从下往上找"),
         const SizedBox(width: 5),
