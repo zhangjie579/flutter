@@ -3,6 +3,12 @@ import 'dart:developer';
 import 'package:flutter/cupertino.dart';
 import 'package:kc_debug_flutter/kc_debug_flutter.dart';
 import 'kc_debug_tree.dart';
+import 'dart:developer' as developer;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+const MethodChannel _pickViewVMDiagnosticChannel = MethodChannel(
+  'com.badambiz.sawa/pickview_vm_diagnostic',
+);
 
 class KCDebugManager {
 
@@ -84,6 +90,39 @@ class KCDebugManager {
         debugger();
       }
     };
+  }
+
+  /// 用于在Android Studio中调试iPhone
+  static void pickViewVMDiagnosticChannelForAndroidStudioDebugIphone() {
+    _pickViewVMDiagnosticChannel.setMethodCallHandler((call) async {
+      if (call.method == 'log') {
+        debugPrint('[PickViewVM] ${call.arguments}');
+      }
+    });
+    debugPrint('[PickViewVM] Dart diagnostic bridge ready');
+
+    // FlutterBoost starts Dart before the FlutterViewController is attached.
+    // Wait until the first frame so DebugManager has installed the native
+    // MethodChannel handler on that controller's binary messenger.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      try {
+        final info = await developer.Service.getInfo();
+        debugPrint(
+          '[PickViewVM] Dart Service.getInfo serverUri=${info.serverUri}',
+        );
+        final serverUri = info.serverUri;
+        if (serverUri == null) {
+          return;
+        }
+        await _pickViewVMDiagnosticChannel
+            .invokeMethod<void>('setReportedVmServiceUri', serverUri.toString())
+            .timeout(const Duration(seconds: 3));
+        debugPrint('[PickViewVM] VM Service URI reported to PickView');
+      } catch (error) {
+        debugPrint('[PickViewVM] VM Service URI report failed: $error');
+      }
+    });
   }
 
 }
