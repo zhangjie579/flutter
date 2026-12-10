@@ -37,6 +37,52 @@ class KcDebugDumpWidgetTree {
 //   return dumpElementTreeWithRenderObjectBlock != null ? dumpElementTreeWithRenderObjectBlock!(renderObject) : "未知...";
 // }
 
+  /// 通过[Element] 获取 [Widget] 源码位置
+  Map<String, dynamic>? sourceForElement(Element element) {
+    final inspector = WidgetInspectorService.instance;
+    if (!inspector.isWidgetCreationTracked()) return null;
+    try {
+      // Flutter exposes source locations through Inspector diagnostics in debug builds.
+      // ignore: invalid_use_of_visible_for_testing_member
+      final delegate = InspectorSerializationDelegate(service: inspector, subtreeDepth: 0);
+      final json = element.toDiagnosticsNode().toJsonMap(delegate);
+      final location = json['creationLocation'];
+      if (location is! Map) return null;
+      final file = location['file'];
+      final line = location['line'];
+      final column = location['column'];
+      if (file is! String || line is! int || column is! int) return null;
+      if (json['createdByLocalProject'] == null || json['createdByLocalProject'] == false) return null;
+      final uri = Uri.tryParse(file);
+      final path = uri?.scheme == 'file' ? uri!.toFilePath() : file;
+
+      return {
+        "widget": element.widget.runtimeType.toString(),
+        "file": path,
+        "line": line,
+        "column": column
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 找到第一个本地元素的源码位置
+  Map<String, dynamic>? firstLocalSourceForElement(Element element) {
+    Map<String, dynamic>? result = sourceForElement(element);
+
+    if (result != null) {
+      return result;
+    }
+
+    element.visitAncestorElements((ancestor) {
+      result = sourceForElement(ancestor);
+      return result != null ? false : true; // false 表示停止遍历
+    });
+
+    return result;
+  }
+
 }
 
 extension KcDebugHelperElement on Element {
@@ -122,6 +168,11 @@ extension KcDebugHelperElement on Element {
     return kc_debugParentChain(onlyDumpLocalCreationLocation: onlyDumpLocalCreationLocation) ?? "";
     // return KcDebugDumpWidgetTree.instance.dumpWidgetTreeWithElement(this);
   }
+
+  /// 获取第1个本地元素的源码位置
+  String get kc_firstLocalSourceInfo {
+    return KcDebugDumpWidgetTree.instance.firstLocalSourceForElement(this)?.toString() ?? "";
+  }
 }
 
 extension kcDebugDumpWidgetTreeExt on BuildContext {
@@ -137,6 +188,15 @@ extension kcDebugDumpWidgetTreeExt on BuildContext {
     }
 
     return element.kc_debugWidgetTree(onlyDumpLocalCreationLocation: onlyDumpLocalCreationLocation);
+  }
+
+  /// 获取第1个本地元素的源码位置
+  String get kc_firstLocalSourceInfo {
+    if (this is Element) {
+      return (this as Element).kc_firstLocalSourceInfo;
+    } else {
+      return "未知...";
+    }
   }
 }
 
@@ -157,5 +217,17 @@ extension kcDebugDumpWidgetTreeRenderObjectExt on RenderObject {
 
     return element.kc_debugWidgetTree(onlyDumpLocalCreationLocation: onlyDumpLocalCreationLocation);
     // return KcDebugDumpWidgetTree.instance.dumpWidgetTreeWithElement(element);
+  }
+
+  /// 获取第1个本地元素的源码位置
+  String get kc_firstLocalSourceInfo {
+    if (debugCreator is DebugCreator == false) {
+      return "未知...";
+    }
+
+    final DebugCreator creator = debugCreator as DebugCreator;
+    final Element element = creator.element;
+
+    return element.kc_firstLocalSourceInfo;
   }
 }
