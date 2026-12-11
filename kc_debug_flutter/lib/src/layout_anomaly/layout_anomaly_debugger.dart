@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:developer' as developer;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sawa_flutter_module/debug/layout_anomaly/layout_anomaly_detector.dart';
@@ -14,6 +17,7 @@ class LayoutAnomalyDebugger {
   FlutterExceptionHandler? _errorHandler;
   OverlayEntry? _panelEntry;
   bool _panelCallbackRegistered = false;
+  bool _historyExtensionRegistered = false;
 
   void start({String Function()? pageNameProvider, bool Function(String file)? sourceFileFilter}) {
     if (!kDebugMode || _started) return;
@@ -22,6 +26,16 @@ class LayoutAnomalyDebugger {
     detector.pageNameProvider = pageNameProvider;
     detector.sourceFileFilter = sourceFileFilter;
     detector.start();
+    if (!_historyExtensionRegistered) {
+      try {
+        developer.registerExtension('ext.layoutAnomaly.getIssues', (_, __) async {
+          return developer.ServiceExtensionResponse.result(jsonEncode(detector.historyEventData));
+        });
+        _historyExtensionRegistered = true;
+      } catch (_) {
+        // The diagnostic UI must still work if the VM service is unavailable.
+      }
+    }
 
     _previousErrorHandler = FlutterError.onError;
     _errorHandler = (details) {

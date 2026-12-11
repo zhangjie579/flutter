@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -26,7 +27,7 @@ class LayoutSourceLocation {
 }
 
 class LayoutAnomaly {
-  const LayoutAnomaly({
+  LayoutAnomaly({
     required this.title,
     required this.reason,
     required this.suggestion,
@@ -39,7 +40,7 @@ class LayoutAnomaly {
     this.sourcePath = const <LayoutSourceLocation>[],
     this.suspected = false,
     this.transient = false,
-  });
+  }) : capturedAt = DateTime.now().toUtc();
 
   final String title;
   final String reason;
@@ -53,6 +54,37 @@ class LayoutAnomaly {
   final List<LayoutSourceLocation> sourcePath;
   final bool suspected;
   final bool transient;
+  final DateTime capturedAt;
+
+  Map<String, Object?> toEventData() {
+    Map<String, Object?> location(LayoutSourceLocation value) => <String, Object?>{
+      'widgetType': value.widgetType,
+      'file': value.file,
+      'line': value.line,
+      'column': value.column,
+    };
+    return <String, Object?>{
+      'schemaVersion': 1,
+      'id': '${capturedAt.microsecondsSinceEpoch}-${identityHashCode(this)}',
+      'capturedAt': capturedAt.toIso8601String(),
+      'title': title,
+      'reason': reason,
+      'suggestion': suggestion,
+      'page': page,
+      'widgetPath': widgetPath,
+      'source': source == null ? null : location(source!),
+      'relatedSource': relatedSource == null ? null : location(relatedSource!),
+      'sourcePath': sourcePath.map(location).toList(),
+      'constraintChain': constraintChain.map((step) => <String, Object?>{
+        'renderType': step.renderType,
+        'widgetType': step.widgetType,
+        'constraints': step.constraints,
+        'firstUnbounded': step.firstUnbounded,
+      }).toList(),
+      'suspected': suspected,
+      'transient': transient,
+    };
+  }
 
   String toClipboardText() {
     final lines = <String>[
@@ -83,6 +115,10 @@ class LayoutAnomalyDetector extends ChangeNotifier {
 
   final List<LayoutAnomaly> _issues = <LayoutAnomaly>[];
   List<LayoutAnomaly> get issues => List<LayoutAnomaly>.unmodifiable(_issues);
+  Map<String, Object?> get historyEventData => <String, Object?>{
+    'schemaVersion': 1,
+    'issues': _issues.map((issue) => issue.toEventData()).toList(),
+  };
 
   bool _started = false;
   bool _callbackRegistered = false;
@@ -241,6 +277,11 @@ class LayoutAnomalyDetector extends ChangeNotifier {
     if (stale >= 0) _issues.removeAt(stale);
     if (_issues.length == 50) _issues.removeAt(0);
     _issues.insert(0, issue);
+    try {
+      developer.postEvent('LayoutAnomaly.Error', issue.toEventData());
+    } catch (_) {
+      // External diagnostics must not change the application's error path.
+    }
     if (notify) _changed();
     return true;
   }

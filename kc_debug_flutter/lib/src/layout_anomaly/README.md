@@ -35,6 +35,8 @@ void main() {
 
 `LayoutAnomalyDebugger` 保存已有的 `FlutterError.onError`，安装一个包装回调。收到框架错误时，它先尝试分析，再把**原始 `FlutterErrorDetails` 对象**传给原回调一次。诊断过程抛出的异常会被隔离，不影响原有上报。它不覆盖 `PlatformDispatcher.onError`，也不把主动扫描的疑似问题作为框架异常上报。
 
+新增的诊断结果会通过 `dart:developer.postEvent` 发送到 VM Service 的 `Extension` 事件流，事件名为 `LayoutAnomaly.Error`，`schemaVersion` 为 1。事件包含页面、异常、原因、修复建议、业务 Widget 构造位置与约束链；主动扫描产生的疑似异常也会发送，并以 `suspected` 标识。没有外部监听器时不会发送事件；发送失败不会影响原错误处理器。Mac 端 `dev_bridge` 的「Flutter 布局检查器」可订阅实时事件，并通过 `ext.layoutAnomaly.getIssues` 读取当前诊断记录。更新 Flutter 端后需要热重启 App，服务扩展才会注册。
+
 当前识别无界 `Viewport`、`RenderFlex overflow` 和部分无限尺寸约束错误。布局失败时节点可能还没有 `size`，所以错误路径优先使用 `FlutterErrorDetails.informationCollector` 中的 `RenderObject` 和 `DebugCreator`，而不是等待帧结束后查找尺寸。
 
 ### 2. 定位 Widget 和约束变化
